@@ -213,8 +213,13 @@ int Sink::getResult (Result::Ref &resref,
         else // non-scalar vells
         {
           // get the values out, and copy them to tile column
-          const Vells &vells = pvs->getValue();
-          FailWhen(vells.rank() != 2,"child result must be scalar, or a rank-2 (time-freq) array");
+          Vells vells = pvs->getValue();
+          FailWhen(vells.rank() > 2,"child result must be scalar, or a rank-2 (time-freq) array");
+          // Vells may have a "collapsed" shape, if they are constant along the time or frequency axis (this happens
+          // e.g. for a single source at the phase centre). In this case let Vells math do the expansion.
+          const LoShape valshape(cur_range.last(colshape2[0]-1)-cur_range.first(0)+1,colshape2[1]);
+          if( vells.shape() != valshape && vells.isCompatible(valshape) )
+            vells = vells + Vells(numeric_zero<double>(),valshape,true);
           if( vells.isReal() ) // real values can go to real or complex column
           {
             if( coltype == Tpdouble )
