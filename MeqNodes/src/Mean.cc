@@ -46,20 +46,36 @@ Vells Mean::evaluate (const Request&,const LoShape &shape,
     else                      // reduce to single value
       return mean(*(values[0]),flagmask_[0]);
   }
-  else // else take mean across all Vells
-  // NB: BUG! flags not treated properly here
+  else // else take mean across all Vells, ignoring flagged values
   {
     Vells res;
-    int ntot = 0;
+    // number of unflagged values. This stays a scalar if there are no flags
+    Vells ntot(0.);
+    bool have_flags = false;
     for( uint i=0; i<values.size(); i++ )
       if( values[i] )
       {
-        res += *values[i];
-        ntot++;
+        const Vells &val = *values[i];
+        if( flagmask_[i] && val.hasDataFlags() )
+        {
+          res += replaceFlagged(val,0,flagmask_[i]);
+          Vells unity(1.);
+          unity.setDataFlags(val.dataFlags());
+          ntot += replaceFlagged(unity,0,flagmask_[i]);
+          have_flags = true;
+        }
+        else
+        {
+          res += val;
+          ntot += 1.;
+        }
       }
-    if( ntot )
-      res /= ntot;
-    return res;
+    // if everything is flagged, return 0
+    if( have_flags )
+      ntot.replaceFlaggedValues(ntot.whereEq(0.),1.);
+    if( ntot.isScalar() && ntot.as<double>() == 0 )
+      return res;
+    return res/ntot;
   }
 }
 

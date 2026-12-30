@@ -39,17 +39,21 @@ StdDev::~StdDev()
 Vells StdDev::evaluate (const Request&,const LoShape &,
 		     const vector<const Vells*>& values)
 {
+  // squared values, with the same flags as the values themselves
+  Vells valsq = sqr(*values[0]);
+  if( values[0]->hasDataFlags() )
+    valsq.setDataFlags(values[0]->dataFlags());
   // only one child ever expected -- see constructor 
   if( hasReductionAxes() )  // reduce along axes 
   {
     Vells vmean = apply(VellsMath::mean,*values[0],flagmask_[0]);
-    Vells vmeansq = apply(VellsMath::mean,sqr(*values[0]),flagmask_[0]);
+    Vells vmeansq = apply(VellsMath::mean,valsq,flagmask_[0]);
     return sqrt(vmeansq - sqr(vmean));
   }
   else                      // reduce to single value
   {
     Vells vmean = mean(*values[0],flagmask_[0]);
-    Vells vmeansq = mean(sqr(*values[0]),flagmask_[0]);
+    Vells vmeansq = mean(valsq,flagmask_[0]);
     return sqrt(vmeansq - sqr(vmean));
   }
 }

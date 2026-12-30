@@ -80,10 +80,23 @@ VellsFlagType ReductionFunction::isAllFlagged (const Vells &flagvells,VellsFlagT
   // output will have a flag only if all of input is flagged
   const VellsFlagType *pflag = flagvells.begin<VellsFlagType>();
   for( ; pflag != flagvells.end<VellsFlagType>(); pflag++ )
-    if( !(*pflag)&mask )
+    if( !((*pflag)&mask) )
       return 0;
   // if we got here, than all points are flagged
   return mask;
+}
+
+Vells ReductionFunction::replaceFlagged (const Vells &invells,double value,VellsFlagType flagmask)
+{
+  const Vells &flags = invells.dataFlags();
+  // Adding a null array makes a copy of the data, which is also expanded to the shape of the flags as needed
+  Vells out = invells + Vells(0.,flags.shape(),true);
+  if( out.isReal() )
+    out.replaceFlaggedValues(flags,value,flagmask);
+  else
+    out.replaceFlaggedValues(flags,dcomplex(value),flagmask);
+  out.clearDataFlags();
+  return out;
 }
 
 void ReductionFunction::makeVellsSlicer (Vells::Ref &out,ConstVellsSlicerWithFlags0 &slicer,const Vells &invells)
@@ -166,31 +179,33 @@ void ReductionFunction::evaluateFlags (Vells::Ref &out,const Request &req,const 
     if( pvs.size() > 1 )
     {
       VellsFlagType totflagmask = 0;
-      // temp flag object, each bit #i will be 1 if child has its flag set
-      Vells flagged(makeLoShape(1),totflagmask);  
+      // flag vells which is non-0 at all points for which all children (so far) are flagged
+      Vells flagged;
+      bool first = true;
       for( uint i=0; i<pvs.size(); i++ )
       {
-        if( flagmask_[i] && pvs[i] && !pvs[i]->isNull() && pvs[i]->hasDataFlags() )
-        { 
-          totflagmask |= flagmask_[i];
-          Vells vs_flagged;
-          Vells masked_flags = pvs[i]->dataFlags()&flagmask_[i];
-          // whereEq() will return 1 if all flags are ==0
-          if( masked_flags.whereEq(vs_flagged,VellsFlagType(0),0,1<<i) != 1 )
-            flagged |= vs_flagged;
-        }
+        if( !pvs[i] )   // ignore missing children
+          continue;
+        // no (considered) flags on this child, so no points at all are flagged for all children
+        if( !flagmask_[i] || pvs[i]->isNull() || !pvs[i]->hasDataFlags() )
+          return;
+        totflagmask |= flagmask_[i];
+        Vells vs_flagged;
+        (pvs[i]->dataFlags()&flagmask_[i]).whereEq(vs_flagged,VellsFlagType(0),0,1);
+        flagged = first ? vs_flagged : flagged&vs_flagged;
+        first = false;
       }
-      // any flags at all considered?
+      // assign totflagmask to the points that were flagged for all children
       if( totflagmask )
       {
-        // now find the points that were flagged for ALL children,
-        // and assign totflags to them.
         Vells::Ref realflags(new Vells);
-        if( flagged.whereEq(realflags(),(1<<pvs.size())-1,totflagmask,0) >=0 )
-        if( out.valid() )
-          Vells::mergeFlags(out,*realflags,VellsFullFlagMask);
-        else
-          out = realflags;
+        if( flagged.whereEq(realflags(),VellsFlagType(1),totflagmask,0) >= 0 )
+        {
+          if( out.valid() )
+            Vells::mergeFlags(out,*realflags,VellsFullFlagMask);
+          else
+            out = realflags;
+        }
       }
     }
     // single child: reduce to a single scalar
