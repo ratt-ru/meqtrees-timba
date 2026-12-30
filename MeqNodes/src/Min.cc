@@ -23,6 +23,7 @@
 #include <MeqNodes/Min.h>
 
 #include <MEQ/Vells.h>
+#include <limits>
 
 using namespace Meq::VellsMath;
 
@@ -46,25 +47,29 @@ Vells Min::evaluate (const Request&,const LoShape &,
     else                      // reduce to single value
       return min(*(values[0]),flagmask_[0]);
   }
-  else // else take mean across all Vells
-  // NB: BUG! flags not treated properly here
+  else // else take min across all Vells, ignoring flagged values
   {
-    bool has_res = false;
+    // flagged values are replaced by this, so that they are never picked if there are any unflagged ones
+    const double flagval = std::numeric_limits<double>::max();
+    bool has_res = false,have_flags = false;
     Vells res;
     for( uint i=0; i<values.size(); i++ )
       if( values[i] )
       {
-        if( has_res )
-          res = min(res,*values[i],flagmask_[0],flagmask_[i]);
-        else
+        Vells val = *values[i];
+        if( flagmask_[i] && val.hasDataFlags() )
         {
-          res = *values[i]; 
-          has_res = true;
+          val = replaceFlagged(val,flagval,flagmask_[i]);
+          have_flags = true;
         }
+        res = has_res ? min(res,val) : val;
+        has_res = true;
       }
+    // if everything is flagged, return 0
+    if( have_flags )
+      res.replaceFlaggedValues(res.whereEq(flagval),0.);
     return res;
   }
 }
-
 
 } // namespace Meq

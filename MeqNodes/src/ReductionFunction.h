@@ -57,6 +57,10 @@ protected:
   // returns mask itself if so, or 0 if at least one point is not flagged
   VellsFlagType isAllFlagged (const Vells &flagvells,VellsFlagType mask);
 
+  // helper method: returns copy of a Vells (which must have data flags), with
+  // all values flagged with the given mask replaced by value
+  static Vells replaceFlagged (const Vells &invells,double value,VellsFlagType flagmask);
+
   // helper method: given an input Vells and the reduction_axes_ specified
   // below, creates an output Vells containing the non-reduction axes,
   // and a const VellsSlicer for the reduction axes.
