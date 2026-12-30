@@ -53,6 +53,10 @@ Runs TDL scripts in batch mode. <commands> are interpreted as follows:
     sys.exit(2);
 
   if options.trace:
+    def trace_lines (frame,event,arg):
+      if event == "line":
+        print("%s:%d"%(frame.f_code.co_filename,frame.f_lineno));
+      return trace_lines;
     sys.settrace(trace_lines);
 
   for optstr in (options.debug or []):
@@ -73,7 +77,12 @@ Runs TDL scripts in batch mode. <commands> are interpreted as follows:
   from Timba.TDL import TDLOptions
   TDLOptions.enable_save_config(False);
   print("### Starting meqserver");
-  mqs = meqserver.default_mqs(wait_init=10,extra=["-mt",str(options.mt)]+(["-python_memprof"] if options.memprof else []));
+  try:
+    mqs = meqserver.default_mqs(wait_init=10,extra=["-mt",str(options.mt)]+(["-python_memprof"] if options.memprof else []));
+  except:
+    traceback.print_exc();
+    print("### Failed to start the meqserver, or to connect to it");
+    sys.exit(1);
 
   retcode = 0;
   # use a try...finally block to exit meqserver cleanly at the end
@@ -108,6 +117,15 @@ Runs TDL scripts in batch mode. <commands> are interpreted as follows:
 
     script = None
 
+    def check_section (section):
+      """Raises an error if the given config section does not exist""";
+      names = TDLOptions.config.sections();
+      # section may also be specified as a script name, see TDLOptions.init_options()
+      if section.lower() != "default" and section not in names and \
+          os.path.splitext(os.path.basename(section))[0] not in names:
+        raise RuntimeError("no section [%s] in config file %s. Available sections are: %s"%
+          (section,options.config,", ".join(names) or "none"));
+
     # now parse commands
     for cmd in rem_args:
 
@@ -119,6 +137,7 @@ Runs TDL scripts in batch mode. <commands> are interpreted as follows:
       if load_match:
         section = load_match.group(1);
         print(("### Loading config section",section));
+        check_section(section);
         TDLOptions.init_options(section,save=False);
         loaded_options = True;
 
@@ -140,6 +159,7 @@ Runs TDL scripts in batch mode. <commands> are interpreted as follows:
           # this mode uses explicit section, or None if section is not specified
           if section:
             print(("""### (using options from config section "%s")"""%section));
+            check_section(section);
           else:
             section = None;
             print("### (using previously set options)");
@@ -177,8 +197,9 @@ Runs TDL scripts in batch mode. <commands> are interpreted as follows:
         except:
           print("### Job terminated with exception:")
           traceback.print_exc();
-
+          retcode = 1;
           print("### No more commands");
+          break;
 
   ### Cleanup time
   except:

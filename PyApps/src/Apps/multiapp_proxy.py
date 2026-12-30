@@ -212,7 +212,20 @@ class multiapp_proxy (verbosity):
         self._pwp.start();
     # wait for connection?
     if wait_init:
-      self.ensure_connection(wait_init);
+      try:
+        self.ensure_connection(wait_init);
+      except:
+        # nobody else will know about the process we've spawned, so clean it up
+        if self.serv_pid:
+          self.dprint(0,"no connection to",path,"pid",self.serv_pid,"-- killing it");
+          try:
+            os.kill(self.serv_pid,9);
+            os.waitpid(self.serv_pid,0);
+          except OSError:
+            pass;
+          self.serv_pid = None;
+        self.disconnect();
+        raise;
     
   def __del__ (self):
     self.dprint(1,"destructor");
