@@ -184,11 +184,12 @@ def _import_script_or_module (script,modname=None,force_reload=False):
           _dprint(0,modname,"hasn't been imported yet");
         if module is None:
           try:
-            import types
-            loader = importlib.machinery.SourceFileLoader(modname, filename if text is None else infile.name)
-            spec = importlib.util.spec_from_loader(loader.name, loader)
-            _tdlmod = importlib.util.module_from_spec(spec)
-            loader.exec_module(_tdlmod)
+            loader = importlib.machinery.SourceFileLoader(modname,filename);
+            spec = importlib.util.spec_from_loader(loader.name,loader);
+            module = importlib.util.module_from_spec(spec);
+            # register in sys.modules, so that classes defined in the module can be pickled
+            sys.modules[modname] = module;
+            loader.exec_module(module);
             _imported_scripts[filename] = (module,_import_counter);
           finally:
             infile.close();
