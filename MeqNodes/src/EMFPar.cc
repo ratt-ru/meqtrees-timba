@@ -144,7 +144,7 @@ void EMFPar::evaluateTensors (std::vector<Vells> & out,
   frame.set(mepoch);
   // second (az/el) and third argument (h) doesn't matter, 
   // as it will be overridden later in getLOSValue()
-  MDirection dir(MVDirection(0,0),MDirection::AZEL);
+  MDirection dir(MVDirection(0,0),MDirection::AZELGEO);
   EarthMagneticMachine emm(dir.getRef(),MVDirection(0,0),frame);
 
   // now iterate
