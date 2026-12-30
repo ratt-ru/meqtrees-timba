@@ -72,130 +72,67 @@ int FITSWriter::getResult (Result::Ref &resref,
     resref=childres[0];
     return 0;
 	}
-	//we only write the first vellset
-	const Vells &invs=chres.vellSet(0).getValue();
-	long int naxis;
-	long int *naxes;
-	double **cells;
-
-#ifdef DEBUG
-	cout<<"Dims ="<<chres.dims()<<" Rank="<<chres.tensorRank()<<endl;
-#endif
-
-	Vells::Shape shape=chres.vellSet(0).shape();
-	if (chres.hasCells()) {
-	  naxis=shape.size();
-
-  if ((naxes=(long int*)calloc((size_t)naxis,sizeof(long int)))==0) {
-		fprintf(stderr,"no free memory\n");
-		exit(1);
+  const int nvs = chres.numVellSets();
+  // Different vellsets can have different shapes (i.e. they can be constant along some axes), and may be a mix of real
+  // and complex. All images in the file are written with the same type, and with the same shape, which has to cover all
+  // the vellsets.
+  Vells::Shape shape;
+  bool is_complex = false;
+  for( int ivs=0; ivs<nvs; ivs++ )
+  {
+    const Vells &invells = chres.vellSet(ivs).getValue();
+    FailWhen(!Axis::mergeShape(shape,invells.shape()),"child result contains vellsets of incompatible shapes");
+    is_complex |= invells.isComplex();
   }
 #ifdef DEBUG
-	cout<<"Shape ="<<shape<<endl;
+  cout<<"Shape ="<<shape<<endl;
 #endif
-	for (long int ii=0; ii<naxis; ii++) {
-		naxes[ii]=shape[ii];
-	}
 
-	/* cells of each axes (centers) */
-	if ((cells=(double**)calloc((size_t)naxis,sizeof(double*)))==0) {
-		fprintf(stderr,"no free memory\n");
-		exit(1);
+  const int naxis = shape.size();
+  std::vector<long int> naxes(shape.begin(),shape.end());
+  // cell centers along each axis, if we have cells
+  std::vector< std::vector<double> > centers(naxis);
+  std::vector<double *> cells(naxis);
+  if( chres.hasCells() )
+  {
+    const Cells &incells = chres.cells();
+    for( int iaxis=0; iaxis<naxis; iaxis++ )
+    {
+      const blitz::Array<double,1> xx = incells.center(iaxis);
+      if( naxes[iaxis] > xx.extent(0) )
+        naxes[iaxis] = xx.extent(0); //sanity check
+      for( int i=0; i<naxes[iaxis]; i++ )
+        centers[iaxis].push_back(xx(i));
+      cells[iaxis] = centers[iaxis].empty() ? 0 : &( centers[iaxis][0] );
+    }
   }
 
-	const Cells &incells = chres.cells();
-	for (long int ii=0; ii<naxis; ii++) {
-		if (naxes[ii]) {
-		blitz::Array<double,1> xx=incells.center(ii);
-#ifdef DEBUG
-		cout<<"ax ="<<naxes[ii]<<" but cells "<<xx.extent(0)<<endl;
-#endif
-		if (naxes[ii]>xx.extent(0))
-      naxes[ii]=xx.extent(0); //sanity check
-		if ((cells[ii]=(double*)calloc((size_t)naxes[ii],sizeof(double)))==0) {
-		 fprintf(stderr,"no free memory\n");
-		 exit(1);
-		}
-		//copy values
-		for(int jj=0; jj<naxes[ii]; jj++) 
-			cells[ii][jj]=xx(jj);
-		} else {
-			cells[ii]=0;
-		}
+  // collect the images. For complex data, these are pairs of real and imaginary images
+  std::vector<Vells> images;
+  for( int ivs=0; ivs<nvs; ivs++ )
+  {
+    // adding a null array expands the values to the full shape
+    const Vells invells = chres.vellSet(ivs).getValue() + Vells(0.,shape,true);
+    if( !is_complex )
+      images.push_back(invells);
+    else if( invells.isComplex() )
+    {
+      images.push_back(VellsMath::real(invells));
+      images.push_back(VellsMath::imag(invells));
+    }
+    else
+    {
+      images.push_back(invells);
+      images.push_back(Vells(0.,shape,true));
+    }
   }
-	} else { /* no cells: scalar */
-		naxis=1; //just a scalar
-   if ((naxes=(long int*)calloc((size_t)naxis,sizeof(long int)))==0) {
-		fprintf(stderr,"no free memory\n");
-		exit(1);
-   }
-		cells=0;
-		naxes[0]=1;
-	}
+  std::vector<double *> data;
+  for( uint i=0; i<images.size(); i++ )
+    data.push_back(const_cast<double *>(images[i].realStorage()));
 
-	int flag=0;
-	if (invs.isReal()) { /* assert that all vells are either real or complex */
-   /* allocate memory for data array */
-   double **data;
-   int nvs=chres.numVellSets();
-   if ((data=(double**)calloc((size_t)nvs,sizeof(double*)))==0) {
-		 fprintf(stderr,"no free memory\n");
-		 exit(1);
-   }
-   for (int ci=0; ci<nvs; ci++) {
-	  const Vells &invells=chres.vellSet(ci).getValue();
-    if ((data[ci]=(double*)calloc((size_t)invells.nelements(),sizeof(double)))==0) {
-		 fprintf(stderr,"no free memory\n");
-		 exit(1);
-    }
-	  memcpy(data[ci],const_cast<double *>(invells.realStorage()),sizeof(double)*(size_t)invells.nelements());
-   }
-   unlink(filename_.c_str());
-   flag=write_fits_file(filename_.c_str(), data,  nvs, cells, naxis, naxes, 0);
-   for (int ci=0; ci<nvs; ci++) {
-    free(data[ci]);
-   }
-   free(data);
-	} else { //complex data
-   double **data;
-   int nvs=chres.numVellSets();
-   if ((data=(double**)calloc((size_t)nvs*2,sizeof(double*)))==0) {
-		 fprintf(stderr,"no free memory\n");
-		 exit(1);
-   }
-   for (int ci=0; ci<nvs; ci++) {
-	  const Vells &invells=chres.vellSet(ci).getValue();
-	  const Vells &invsr=Meq::VellsMath::real(invells);
-    if ((data[2*ci]=(double*)calloc((size_t)invsr.nelements(),sizeof(double)))==0) {
-		 fprintf(stderr,"no free memory\n");
-		 exit(1);
-    }
-	  memcpy(data[2*ci],(invsr.realStorage()),sizeof(double)*(size_t)invsr.nelements());
-	  const Vells &invsi=Meq::VellsMath::imag(invells);
-    if ((data[2*ci+1]=(double*)calloc((size_t)invsi.nelements(),sizeof(double)))==0) {
-		 fprintf(stderr,"no free memory\n");
-		 exit(1);
-    }
-	  memcpy(data[2*ci+1],(invsi.realStorage()),sizeof(double)*(size_t)invsi.nelements());
-   }
-   unlink(filename_.c_str());
-   flag=write_fits_file(filename_.c_str(), data,  nvs, cells, naxis, naxes, 1);
-   for (int ci=0; ci<nvs; ci++) {
-    free(data[2*ci]);
-    free(data[2*ci+1]);
-   }
-   free(data);
-	}
-
-
-	free(naxes);
-
-	if (chres.hasCells()) {
-	for (long int ii=0; ii<naxis; ii++) {
-		free(cells[ii]);
-	}
-	free(cells);
-	}
+  unlink(filename_.c_str());
+  int flag = write_fits_file(filename_.c_str(),&data[0],nvs,
+                 chres.hasCells() && naxis ? &cells[0] : 0,naxis,&naxes[0],is_complex);
 
 	//keep the original result
   resref=childres[0];
