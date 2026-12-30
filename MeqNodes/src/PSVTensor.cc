@@ -557,23 +557,17 @@ bool PSVTensor::computeShapeTerm (Vells &shape,bool recompute,
     }*/
     
     // ok, so the projections of the major axis onto the l/m axes are el and em
-    // from this we can work out cos(PA) and sin(PA)
-    Vells fwhm = sqrt(pow2(el)+pow2(em));
-    Vells cos_pa = em/fwhm;
-    Vells sin_pa = el/fwhm;
-//    wstate()["$fwhm"] = fwhm;
-//    wstate()["$cos_pa"] = cos_pa;
-//    wstate()["$sin_pa"] = sin_pa;
-    // rotate uv-coordinates through PA to put them into the coordinate frame
-    // of the gaussian. 
-    Vells u1 = cos_pa*u - sin_pa*v;
-    Vells v1 = sin_pa*u + cos_pa*v;
+    // these are, respectively, fwhm*sin(PA) and fwhm*cos(PA).
+    // Rotate uv-coordinates through PA to put them into the coordinate frame of the gaussian. Since the coordinates
+    // need to be scaled by fwhm below, there's no need to work out sin(PA) and cos(PA) by dividing by fwhm first.
+    Vells u1 = em*u - el*v;
+    Vells v1 = el*u + em*v;
 //    wstate()["$u"] = u;
 //    wstate()["$v"] = v;
 //    wstate()["$u1"] = u1;
 //    wstate()["$v1"] = v1;
     // scale uv-coordinates by the extents
-    // fwhm computed above is the extent along the m axis (extent along v is reciprocal)
+    // fwhm is the extent along the m axis (extent along v is reciprocal). This is already included in u1 and v1.
     // fwhm*ratio is the extent along the l axis (extent along u is reciprocal)
     // we need to DIVIDE u1 and v1 by the uv-extents, thus we multiply by the lm-extents
     // instead, and divide by the reciprocality constant
@@ -600,7 +594,8 @@ bool PSVTensor::computeShapeTerm (Vells &shape,bool recompute,
    // we have
    // uv must be multiplied by freq/c, and by sigma*sqrt(2)*pi, where sigma=fwhm*fwhm2int
    // as simple as that?
-    Vells scale_uv = (fwhm*fwhm2int*std::sqrt(2)*C::pi)/C::c;
+    // (the fwhm factor is already included in u1 and v1)
+    Vells scale_uv = (fwhm2int*std::sqrt(2)*C::pi)/C::c;
     scale_uv *= freq_vells_;
 //    wstate()["$scale_uv1"] = scale_uv;
     // apply extents to u1 and v1
