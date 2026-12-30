@@ -162,7 +162,7 @@ void AzElRaDec::evaluateTensors (std::vector<Vells> & out,
   MEpoch mepoch(qepoch, MEpoch::UTC);
   Frame.set(mepoch);
   MDirection::Convert radec_converter = 
-      MDirection::Convert(MDirection::Ref(MDirection::AZEL,Frame),MDirection::Ref(MDirection::J2000));
+      MDirection::Convert(MDirection::Ref(MDirection::AZELGEO,Frame),MDirection::Ref(MDirection::J2000));
   Vector<Double> azel(2);
 
   // now iterate

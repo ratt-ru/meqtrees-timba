@@ -165,7 +165,7 @@ void ParAngle::evaluateTensors (std::vector<Vells> & out,
     qepoch.setValue(time(i));
     mepoch.set(qepoch);
     Frame.set(mepoch);
-    MDirection mzenith(mvzenith,MDirection::Ref(MDirection::AZEL,Frame));
+    MDirection mzenith(mvzenith,MDirection::Ref(MDirection::AZELGEO,Frame));
     MVDirection zenith_radec = MDirection::Convert(mzenith,MDirection::J2000)().getValue();
     ParAng[i] = sourceCoord.positionAngle(zenith_radec);
   }
