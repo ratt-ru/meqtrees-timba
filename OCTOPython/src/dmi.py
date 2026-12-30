@@ -365,7 +365,7 @@ class record (dict):
     items = [];
     for (key,value) in dictiter:
       items += ["%s=%s" % (key,str(value)) ];
-    return "{ " + string.join(items,', ') + " }";
+    return "{ " + ', '.join(items) + " }";
   # __repr__: official form
   def __repr__ (self):
     dictiter = iter(list(self.items()));
