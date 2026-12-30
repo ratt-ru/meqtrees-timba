@@ -91,17 +91,17 @@ void MSSeqOutputChannel::flushOutputTiles ()
   {
     Assert(min_ms_row_<=max_ms_row_);
     // This function is called whenever we have a whole time chunk's worth 
-    // of tiles sitting in the output cache. The assumption is that the tiles
-    // are sorted by time, and that the MS is sorted by time, so the MS rows
-    // associated with this chunk are all > the MS rows of the previous chunk.
+    // of tiles sitting in the output cache.
     // min_ms_row_ and max_ms_row_ are the min/max MS rows associated with 
-    // this chunk
+    // this chunk. If the MS is not sorted by time, this range may also contain
+    // rows of other chunks, so each mapping is reset once its row is processed.
     for( int msrow = min_ms_row_; msrow<=max_ms_row_; msrow++ )
     {
       // get tile associated with this MS row
-      const TileMapping & tm = row_to_tile_[msrow];
+      const TileMapping tm = row_to_tile_[msrow];
       if( tm.tile_num < 0 )
         continue;
+      row_to_tile_[msrow].tile_num = -1;
       const VTile & tile = *(tiles_[tm.tile_num]);
       // ok, this is the right row
       if( tile.defined(VTile::DATA) && datacol_.valid )
@@ -193,6 +193,8 @@ void MSSeqOutputChannel::flushOutputTiles ()
   }
   catch( std::exception &exc )
   {
+    for( int msrow = min_ms_row_; msrow<=max_ms_row_; msrow++ )
+      row_to_tile_[msrow].tile_num = -1;
     min_ms_row_ = ms_num_rows_;
     max_ms_row_ = 0;
     tiles_.resize(0);
