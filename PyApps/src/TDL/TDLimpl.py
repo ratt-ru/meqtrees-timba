@@ -1167,6 +1167,36 @@ class _NodeRepository (dict):
     return [ node for name,node in self.items() \
                   if match(name) and node._initrec is not None ];
 
+  def _find_cycle (self):
+    """Checks for nodes that are (directly or indirectly) their own children. Such a tree can't be evaluated, and
+    would crash the meqserver. Returns list of nodes making up a cycle, or None if there are no cycles.
+    """;
+    done = set();
+    for root in self.values():
+      if root.name in done or not root.initialized():
+        continue;
+      # depth-first search. This is not done recursively, since trees can be deep.
+      # path is the list of nodes from root to the current one, stack contains iterators over their children
+      path = [root];
+      on_path = set([root.name]);
+      stack = [iter(list(root.children) + list(root.stepchildren))];
+      while stack:
+        for label,child in stack[-1]:
+          if child is None or child.name in done or not child.initialized():
+            continue;
+          if child.name in on_path:
+            return path[[ node.name for node in path ].index(child.name):];
+          path.append(child);
+          on_path.add(child.name);
+          stack.append(iter(list(child.children) + list(child.stepchildren)));
+          break;
+        else:
+          stack.pop();
+          name = path.pop().name;
+          on_path.remove(name);
+          done.add(name);
+    return None;
+
   def resolve (self,cleanup_orphans):
     """resolves contents of repository.
     cleanup_orphans: If True, then all orphan nodes are deleted.
@@ -1254,6 +1284,12 @@ class _NodeRepository (dict):
         _dprint(3,'checked node',node.name,'nodeindex',node.nodeindex);
         ch = None; # relinquish ref to node, otherwise orphan collection is confused
     node = None;  # relinquish ref to node, otherwise orphan collection is confused
+    # check for nodes that are their own children
+    cycle = self._find_cycle();
+    if cycle:
+      self.add_error(cycle[0]._bind_stack.make_error(ChildError,
+                        "node is a child of itself: "+" -> ".join([ node.name for node in cycle+cycle[:1] ])));
+    cycle = None; # relinquish refs to nodes, as above
     # now check for accumulated errors
     if len(self._errors):
       _dprint(1,len(self._errors),"errors reported");
