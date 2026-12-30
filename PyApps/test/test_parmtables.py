@@ -1,3 +1,4 @@
+import Timba.dmi # must be imported before parmtables
 from Timba import parmtables
 
 # open table
