@@ -476,6 +476,14 @@ PyObject* initParmTablesModule ()
     Throw("import of Timba.octopython module failed");
     INITERROR;
   }
+  // Timba.dmi loads octopython.so with RTLD_GLOBAL. If this module is loaded before that, it is linked to
+  // a second copy of octopython.so, which never gets initialized, and any conversion to Python crashes.
+  if( !*OctoPython::py_dmisyms.record )
+  {
+    Py_DECREF(octomod);
+    PyErr_SetString(PyExc_ImportError,"Timba.parmtables was imported before Timba.dmi, please import Timba.dmi first");
+    INITERROR;
+  }
 
   #ifdef HAVE_FASTPARMTABLE
     if( PyType_Ready(&PyFPTType) < 0 ) {
