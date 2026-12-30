@@ -223,8 +223,15 @@ void MSInputChannel::openMS (DMI::Record &header,const DMI::Record &select)
   if( !autocorr )
     expr = expr && ms_.col("ANTENNA1") != ms_.col("ANTENNA2");
   selms_ = ms_(expr);
-  // sort by time
-  selms_.sort("TIME");
+  // sort by time (sort() returns the sorted table, it does not sort in place)
+  selms_ = selms_.sort("TIME");
+  // baselines are normally defined as ANTENNA1<ANTENNA2, so rows the other way around are
+  // not matched to any Spigot or Sink of a typical tree. Don't let this pass silently.
+  Table swapped = selms_(selms_.col("ANTENNA1") > selms_.col("ANTENNA2"));
+  if( swapped.nrow() )
+    cerr<<"WARNING: "<<swapped.nrow()<<" of "<<selms_.nrow()<<" selected rows in "<<msname_
+        <<" have ANTENNA1>ANTENNA2. These rows are only processed if the tree has a Spigot "
+          "and Sink for that antenna order; otherwise they are left unchanged.\n";
 
   vdsid_ = VDSID(obsid_++,0,0);
   header[FVDSID] = static_cast<HIID&>(vdsid_);
