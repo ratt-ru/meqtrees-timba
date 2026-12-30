@@ -259,7 +259,12 @@ def default_mqs (debug={},nokill=False,extra=None,**kwargs):
       extra = args.extra + extra.split(' ');
     extra = (extra or []) + ["-gw",gwlocal];
     spawn = args.get('spawn',None);
-    mqs = meqserver(extra=extra,**args);
+    try:
+      mqs = meqserver(extra=extra,**args);
+    except:
+      # stop the octopussy threads, otherwise the Python interpreter can't exit
+      octopussy.stop();
+      raise;
     mqs.dprint(1,'default meqserver args:',args);
     meqds.set_meqserver(mqs);
     if not nokill:
@@ -279,14 +284,18 @@ def stop_default_mqs ():
       mqs.dprint(1,"stopping default meqserver");
       mqs.halt();
       mqs.disconnect();
-    # kill process if it is still running after 10 seconds
+    # kill process if it is still running after 200 seconds
     if mqs.serv_pid:
-      for i in range(20):
+      time0 = time.time();
+      nreport = 1;
+      while time.time() < time0 + 200:
         pid,stat = os.waitpid(mqs.serv_pid,os.WNOHANG);
         if pid:
           break;
-        mqs.dprint(0,"meqserver not exited yet, waiting another 10 seconds");
-        time.sleep(10);
+        if time.time() > time0 + nreport*10:
+          nreport += 1;
+          mqs.dprint(0,"meqserver not exited yet, waiting another 10 seconds");
+        time.sleep(.1);
       else:
         mqs.dprint(0,"meqserver not exiting cleanly after 200 seconds, killing it");
         os.kill(mqs.serv_pid,9);
